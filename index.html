@@ -1,0 +1,373 @@
+<!DOCTYPE html><html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PUSULA | Fırsatlar ve çözümler</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--blue:#246bfd;--dark:#17346b;--bg:#f4f7fc;--line:#e5eaf2;--muted:#718096}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);font-family:Arial,sans-serif;color:#17233b}
+button,input,textarea,select{font:inherit}
+button{cursor:pointer;border:0}
+header{background:white;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.top{max-width:1050px;margin:auto;padding:14px 16px;display:flex;align-items:center;justify-content:space-between}
+.logo{font-size:25px;font-weight:900;color:var(--blue);letter-spacing:1px}
+.logo span{color:#17233b}
+.small{font-size:12px;color:var(--muted)}
+.container{max-width:1050px;margin:22px auto;padding:0 14px;display:grid;grid-template-columns:220px minmax(0,1fr);gap:20px}
+.panel,.post,.welcome,.ad{background:white;border:1px solid var(--line);border-radius:15px;padding:16px;margin-bottom:14px}
+.sidebar{align-self:start;position:sticky;top:78px}
+.navbtn{display:block;width:100%;text-align:left;padding:12px;border-radius:10px;background:white;color:#26354e;margin:3px 0}
+.navbtn.active,.navbtn:hover{background:#eaf1ff;color:var(--blue)}
+h2{font-size:19px;margin:0 0 12px}
+h3{font-size:16px;margin:0 0 8px}
+.muted{color:var(--muted);font-size:13px}
+input,textarea,select{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:white;margin:6px 0 12px;outline:none}
+input:focus,textarea:focus,select:focus{border-color:var(--blue)}
+textarea{min-height:90px;resize:vertical}
+.btn{background:var(--blue);color:white;padding:11px 16px;border-radius:10px;font-weight:700}
+.btn.secondary{background:#edf2ff;color:var(--blue)}
+.btn.danger{background:#fff0f0;color:#c03939}
+.btn:disabled{opacity:.5}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row>*{flex:1}
+.categories{display:flex;gap:7px;overflow:auto;padding:5px 0 12px}
+.chip{white-space:nowrap;padding:9px 13px;border-radius:20px;background:white;border:1px solid var(--line);color:#43516a}
+.chip.active{background:var(--blue);color:white;border-color:var(--blue)}
+.post-title{font-size:17px;font-weight:750;margin:7px 0}
+.post-body{white-space:pre-wrap;line-height:1.5;margin:10px 0}
+.post-meta{font-size:12px;color:var(--muted)}
+.post-actions{display:flex;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
+.post-actions button{background:#f2f5fa;color:#34435d;padding:8px 11px;border-radius:9px}
+.post-actions button.liked{background:#eaf1ff;color:var(--blue)}
+.comment{background:#f6f8fc;border-radius:9px;padding:9px;margin:7px 0;font-size:13px}
+.hidden{display:none!important}
+.center{text-align:center;padding:25px 10px}
+.ad{border:1px dashed #9bb7f6;background:#f7faff}
+.adlabel{font-size:10px;color:var(--blue);font-weight:800;letter-spacing:1px}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:25px}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#17233b;color:white;padding:12px 18px;border-radius:12px;z-index:20;display:none;max-width:90%}
+@media(max-width:700px){.container{display:block;margin:12px auto}.sidebar{position:static;display:flex;overflow:auto;gap:5px;margin-bottom:12px}.navbtn{white-space:nowrap;width:auto;flex-shrink:0}.sidebar .panel{display:contents}.top{padding:12px}.top .small{display:none}}
+</style>
+</head>
+<body>
+<header>
+ <div class="top">
+  <div><div class="logo">🧭 PUSULA<span>.</span></div><div class="small">Fırsatlar, çözümler ve iyi fikirler</div></div>
+  <div id="topAuth"><button class="btn" onclick="showPage('auth')">Giriş yap</button></div>
+ </div>
+</header><div class="container">
+ <aside class="sidebar">
+  <div class="panel">
+   <button class="navbtn active" data-page="home" onclick="showPage('home')">🏠 Keşfet</button>
+   <button class="navbtn" data-page="create" onclick="showPage('create')">➕ Paylaşım yap</button>
+   <button class="navbtn" data-page="profile" onclick="showPage('profile')">👤 Profilim</button>
+   <button class="navbtn" data-page="messages" onclick="showPage('messages')">💬 Mesajlar</button>
+   <button class="navbtn" data-page="admin" id="adminNav" onclick="showPage('admin')" style="display:none">⚙️ Yönetim</button>
+  </div>
+ </aside> <main>
+  <section id="page-home">
+   <div class="welcome">
+    <h2>Bugün ne keşfetmek istersin?</h2>
+    <div class="muted">Fırsatlar, çözümler ve iyi fikirler bir arada.</div>
+    <input id="search" placeholder="Paylaşım ara..." oninput="renderPosts()">
+    <div class="categories" id="categories"></div>
+   </div>
+   <div id="feed"><div class="center muted">Paylaşımlar yükleniyor...</div></div>
+  </section>  <section id="page-auth" class="hidden">
+   <div class="panel">
+    <h2 id="authTitle">PUSULA'ya giriş yap</h2>
+    <div id="signupFields" class="hidden">
+     <label>Ad veya işletme adı</label><input id="displayName" placeholder="Adınız">
+     <label>Hesap türü</label>
+     <select id="accountType"><option value="individual">Bireysel hesap</option><option value="business">İşletme hesabı</option></select>
+    </div>
+    <label>E-posta</label><input id="email" type="email" autocomplete="email" placeholder="ornek@mail.com">
+    <label>Şifre</label><input id="password" type="password" autocomplete="current-password" placeholder="En az 6 karakter">
+    <button class="btn" id="authButton" onclick="authenticate()">Giriş yap</button>
+    <p class="muted" id="authMessage"></p>
+    <button class="navbtn" onclick="toggleAuthMode()" id="authSwitch">Hesabın yok mu? Kayıt ol</button>
+   </div>
+  </section>  <section id="page-create" class="hidden">
+   <div class="panel">
+    <h2>Yeni paylaşım oluştur</h2>
+    <label>Başlık</label><input id="postTitle" maxlength="100" placeholder="Paylaşım başlığı">
+    <label>Kategori</label>
+    <select id="postCategory">
+     <option>İş</option><option>İndirim</option><option>Eğitim</option><option>Yardımlaşma</option><option>Etkinlik</option><option>Diğer</option>
+    </select>
+    <label>Açıklama</label><textarea id="postBody" maxlength="5000" placeholder="Detayları yaz..."></textarea>
+    <label>Şehir (isteğe bağlı)</label><input id="postCity" placeholder="Örn. Niğde">
+    <button class="btn" onclick="createPost()">Paylaş</button>
+   </div>
+  </section>  <section id="page-profile" class="hidden">
+   <div class="panel">
+    <h2>Profilim</h2><div id="profileInfo" class="muted">Giriş yapmalısın.</div>
+    <div id="profileActions" class="hidden">
+     <label>Görünen ad</label><input id="editName">
+     <label>Hakkımda</label><textarea id="editBio"></textarea>
+     <label>Şehir</label><input id="editCity">
+     <button class="btn" onclick="saveProfile()">Profili kaydet</button>
+     <button class="btn danger" onclick="logout()">Çıkış yap</button>
+    </div>
+   </div>
+  </section>  <section id="page-messages" class="hidden">
+   <div class="panel">
+    <h2>Mesajlar</h2>
+    <p class="muted">Mesaj göndermek için karşı tarafın profil UUID bilgisini kullan. Bu alan ilk sürüm için basit sohbet başlatma yöntemidir.</p>
+    <label>Kullanıcının profil UUID bilgisi</label>
+    <input id="messageUserId" placeholder="Kullanıcı UUID">
+    <button class="btn" onclick="startConversation()">Sohbet başlat</button>
+    <div id="conversationList"></div>
+    <div id="chatArea" class="hidden">
+     <hr><h3 id="chatTitle">Sohbet</h3>
+     <div id="chatMessages"></div>
+     <textarea id="messageText" placeholder="Mesajını yaz..."></textarea>
+     <button class="btn" onclick="sendMessage()">Gönder</button>
+    </div>
+   </div>
+  </section>  <section id="page-admin" class="hidden">
+   <div class="panel">
+    <h2>Yönetici reklam paneli</h2>
+    <p class="muted">Reklam oluşturma ve yayına alma. Reklam verenlerden ödeme tahsilatı bu ilk sürümde otomatik yapılmaz.</p>
+    <label>Reklam başlığı</label><input id="adTitle" placeholder="Reklam başlığı">
+    <label>Açıklama</label><textarea id="adDescription" placeholder="Reklam açıklaması"></textarea>
+    <label>Görsel adresi (isteğe bağlı)</label><input id="adImage" placeholder="https://...">
+    <label>Yönlendirme adresi (isteğe bağlı)</label><input id="adUrl" placeholder="https://...">
+    <button class="btn" onclick="createAd()">Reklam oluştur ve yayınla</button>
+    <div id="adminAds"></div>
+   </div>
+  </section>
+ </main>
+</div>
+<footer>PUSULA © 2026 · Fırsatlar, çözümler ve iyi fikirler</footer>
+<div id="toast"></div><script>
+const SUPABASE_URL="https://fmsncivkhxhaawpsrdrv.supabase.co";
+const SUPABASE_KEY="sb_publishable_sYNy-sOUsX2MYU2pP_xI-g_kwy6G-0B";
+const ADMIN_EMAIL="me.cantav@gmail.com";
+const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+
+let currentUser=null,currentProfile=null,allPosts=[],activeCategory="Tümü",signupMode=false,currentConversation=null;
+const cats=["Tümü","İş","İndirim","Eğitim","Yardımlaşma","Etkinlik","Diğer"];
+const $=id=>document.getElementById(id);
+function toast(msg){$("toast").textContent=msg;$("toast").style.display="block";setTimeout(()=>$("toast").style.display="none",3000)}
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function showPage(page){
+ if(["create","profile","messages","admin"].includes(page)&&!currentUser){toast("Devam etmek için giriş yapmalısın.");page="auth"}
+ document.querySelectorAll("main section").forEach(x=>x.classList.add("hidden"));
+ $("page-"+page).classList.remove("hidden");
+ document.querySelectorAll(".navbtn[data-page]").forEach(x=>x.classList.toggle("active",x.dataset.page===page));
+ if(page==="profile")loadProfile();
+ if(page==="messages")loadConversations();
+ if(page==="admin")loadAdsAdmin();
+ window.scrollTo(0,0);
+}
+function renderCategories(){
+ $("categories").innerHTML=cats.map(c=>`<button class="chip ${activeCategory===c?"active":""}" onclick="setCategory('${c}')">${c}</button>`).join("");
+}
+function setCategory(c){activeCategory=c;renderCategories();renderPosts()}
+function toggleAuthMode(){
+ signupMode=!signupMode;
+ $("signupFields").classList.toggle("hidden",!signupMode);
+ $("authTitle").textContent=signupMode?"PUSULA'ya kayıt ol":"PUSULA'ya giriş yap";
+ $("authButton").textContent=signupMode?"Kayıt ol":"Giriş yap";
+ $("authSwitch").textContent=signupMode?"Zaten hesabın var mı? Giriş yap":"Hesabın yok mu? Kayıt ol";
+ $("authMessage").textContent="";
+}
+async function authenticate(){
+ const email=$("email").value.trim().toLowerCase(),password=$("password").value;
+ if(!email||!password){toast("E-posta ve şifre gerekli.");return}
+ if(signupMode){
+  const name=$("displayName").value.trim();
+  if(!name){toast("Adını yaz.");return}
+  const {data,error}=await sb.auth.signUp({email,password,options:{data:{display_name:name,account_type:$("accountType").value}}});
+  if(error){$("authMessage").textContent=error.message;return}
+  if(data.session){currentUser=data.user;await refreshAuth();showPage("home");toast("Hesabın oluşturuldu!")}
+  else{$("authMessage").textContent="Kayıt oluşturuldu. E-postana gelen doğrulama bağlantısına tıkla, sonra giriş yap."}
+ }else{
+  const {data,error}=await sb.auth.signInWithPassword({email,password});
+  if(error){$("authMessage").textContent=error.message;return}
+  currentUser=data.user;await refreshAuth();showPage("home");toast("Giriş başarılı.")
+ }
+}
+async function refreshAuth(){
+ const {data}=await sb.auth.getUser();currentUser=data.user||null;
+ if(currentUser){
+  const {data:p,error}=await sb.from("profiles").select("*").eq("id",currentUser.id).maybeSingle();
+  if(error)console.error(error);
+  currentProfile=p;
+ }
+ $("topAuth").innerHTML=currentUser?`<span class="small">${esc(currentProfile?.display_name||currentUser.email)}</span>`:`<button class="btn" onclick="showPage('auth')">Giriş yap</button>`;
+ $("adminNav").style.display=currentProfile?.role==="admin"?"block":"none";
+}
+async function logout(){await sb.auth.signOut();currentUser=null;currentProfile=null;await refreshAuth();showPage("home");toast("Çıkış yapıldı.")}
+async function loadPosts(){
+ const {data,error}=await sb.from("posts").select("id,user_id,title,category,body,city,created_at").order("created_at",{ascending:false}).limit(100);
+ if(error){$("feed").innerHTML=`<div class="panel">Paylaşımlar yüklenemedi: ${esc(error.message)}</div>`;return}
+ allPosts=data||[];renderPosts();
+}
+function renderPosts(){
+ const q=$("search").value.trim().toLocaleLowerCase("tr");
+ const filtered=allPosts.filter(p=>(activeCategory==="Tümü"||p.category===activeCategory)&&(!q||(p.title+" "+p.body+" "+(p.city||"")).toLocaleLowerCase("tr").includes(q)));
+ if(!filtered.length){$("feed").innerHTML='<div class="panel center"><h3>Henüz paylaşım yok. İlk paylaşımı sen yap!</h3><p class="muted">PUSULA’da ilk fırsatı sen keşfet.</p></div>';return}
+ $("feed").innerHTML=filtered.map(p=>`<article class="post" id="post-${p.id}">
+  <div class="post-meta">${esc(p.category)} · ${esc(p.city||"Konum belirtilmedi")} · ${new Date(p.created_at).toLocaleString("tr-TR")}</div>
+  <div class="post-title">${esc(p.title)}</div>
+  <div class="post-body">${esc(p.body)}</div>
+  <div class="post-meta" id="author-${p.id}">PUSULA kullanıcısı</div>
+  <div class="post-actions">
+   <button onclick="likePost('${p.id}',this)">♡ Beğen</button>
+   <button onclick="toggleComments('${p.id}')">💬 Yorumlar</button>
+   ${currentUser&&currentUser.id!==p.user_id?`<button onclick="followUser('${p.user_id}')">＋ Takip et</button>`:""}
+   ${currentUser&&(currentUser.id===p.user_id||currentProfile?.role==="admin")?`<button onclick="deletePost('${p.id}')" class="danger">Sil</button>`:""}
+  </div>
+  <div id="comments-${p.id}" class="hidden">
+   <div id="commentList-${p.id}"></div>
+   ${currentUser?`<input id="commentInput-${p.id}" placeholder="Yorum yaz..."><button class="btn secondary" onclick="addComment('${p.id}')">Yorum gönder</button>`:'<p class="muted">Yorum yapmak için giriş yap.</p>'}
+  </div>
+ </article>`).join("");
+ loadPostAuthors(filtered);
+}
+async function loadPostAuthors(posts){
+ const ids=[...new Set(posts.map(p=>p.user_id))];
+ if(!ids.length)return;
+ const {data}=await sb.from("profiles").select("id,display_name,account_type").in("id",ids);
+ (data||[]).forEach(p=>document.querySelectorAll("#author-"+CSS.escape(posts.find(x=>x.user_id===p.id)?.id||"")).forEach(el=>el.textContent=p.display_name+(p.account_type==="business"?" · İşletme":"")));
+}
+async function createPost(){
+ if(!currentUser){showPage("auth");return}
+ const title=$("postTitle").value.trim(),body=$("postBody").value.trim(),category=$("postCategory").value;
+ if(!title||!body){toast("Başlık ve açıklama gerekli.");return}
+ const {error}=await sb.from("posts").insert({user_id:currentUser.id,title,body,category,city:$("postCity").value.trim()||null});
+ if(error){toast("Paylaşım hatası: "+error.message);return}
+ $("postTitle").value="";$("postBody").value="";$("postCity").value="";
+ await loadPosts();showPage("home");toast("Paylaşımın yayınlandı!")
+}
+async function deletePost(id){
+ if(!confirm("Bu paylaşımı silmek istiyor musun?"))return;
+ const {error}=await sb.from("posts").delete().eq("id",id);
+ if(error){toast(error.message);return}
+ await loadPosts();toast("Paylaşım silindi.")
+}
+async function likePost(postId,button){
+ if(!currentUser){showPage("auth");return}
+ const {data:existing}=await sb.from("likes").select("id").eq("post_id",postId).eq("user_id",currentUser.id).maybeSingle();
+ if(existing){
+  const {error}=await sb.from("likes").delete().eq("id",existing.id);
+  if(error){toast(error.message);return}
+  button.classList.remove("liked");button.textContent="♡ Beğen";
+ }else{
+  const {error}=await sb.from("likes").insert({post_id:postId,user_id:currentUser.id});
+  if(error){toast(error.message);return}
+  button.classList.add("liked");button.textContent="♥ Beğendin";
+ }
+}
+async function toggleComments(id){
+ const area=$("comments-"+id);area.classList.toggle("hidden");
+ if(!area.classList.contains("hidden"))await loadComments(id);
+}
+async function loadComments(id){
+ const {data,error}=await sb.from("comments").select("id,user_id,body,created_at").eq("post_id",id).order("created_at");
+ if(error){$("commentList-"+id).textContent=error.message;return}
+ const rows=data||[];
+ const ids=[...new Set(rows.map(x=>x.user_id))];
+ let names={};
+ if(ids.length){const {data:profiles}=await sb.from("profiles").select("id,display_name").in("id",ids);(profiles||[]).forEach(p=>names[p.id]=p.display_name)}
+ $("commentList-"+id).innerHTML=rows.length?rows.map(c=>`<div class="comment"><b>${esc(names[c.user_id]||"Kullanıcı")}</b><br>${esc(c.body)}</div>`).join(""):'<p class="muted">Henüz yorum yok.</p>';
+}
+async function addComment(id){
+ if(!currentUser)return;
+ const input=$("commentInput-"+id),body=input.value.trim();if(!body)return;
+ const {error}=await sb.from("comments").insert({post_id:id,user_id:currentUser.id,body});
+ if(error){toast(error.message);return}
+ input.value="";await loadComments(id);toast("Yorum eklendi.")
+}
+async function followUser(id){
+ if(!currentUser){showPage("auth");return}
+ const {error}=await sb.from("follows").insert({follower_id:currentUser.id,following_id:id});
+ if(error){toast(error.code==="23505"?"Bu kullanıcıyı zaten takip ediyorsun.":error.message);return}
+ toast("Kullanıcı takip edildi.")
+}
+async function loadProfile(){
+ if(!currentUser)return;
+ const {data,error}=await sb.from("profiles").select("*").eq("id",currentUser.id).single();
+ if(error){$("profileInfo").textContent=error.message;return}
+ currentProfile=data;
+ $("profileInfo").innerHTML=`<b>${esc(data.display_name)}</b><p class="muted">${esc(currentUser.email)} · ${data.account_type==="business"?"İşletme hesabı":"Bireysel hesap"}</p><p class="muted">${esc(data.bio||"Henüz biyografi eklenmedi.")}</p><p class="muted">Profil kodu: ${esc(data.id)}</p>`;
+ $("profileActions").classList.remove("hidden");
+ $("editName").value=data.display_name||"";$("editBio").value=data.bio||"";$("editCity").value=data.city||"";
+}
+async function saveProfile(){
+ const {error}=await sb.from("profiles").update({display_name:$("editName").value.trim(),bio:$("editBio").value.trim(),city:$("editCity").value.trim()}).eq("id",currentUser.id);
+ if(error){toast(error.message);return}
+ await refreshAuth();await loadProfile();toast("Profil güncellendi.")
+}
+async function startConversation(){
+ if(!currentUser){showPage("auth");return}
+ const other=$("messageUserId").value.trim();
+ if(!other||other===currentUser.id){toast("Geçerli başka bir kullanıcı UUID'si gir.");return}
+ const {data:profile,error:profileError}=await sb.from("profiles").select("id,display_name").eq("id",other).maybeSingle();
+ if(profileError||!profile){toast("Kullanıcı bulunamadı.");return}
+ const {data:conv,error}=await sb.from("conversations").insert({created_by:currentUser.id}).select().single();
+ if(error){toast(error.message);return}
+ const {error:memberError}=await sb.from("conversation_members").insert([{conversation_id:conv.id,user_id:currentUser.id},{conversation_id:conv.id,user_id:other}]);
+ if(memberError){toast("Sohbet üyeleri eklenemedi: "+memberError.message);return}
+ currentConversation=conv.id;$("chatTitle").textContent="Sohbet: "+profile.display_name;$("chatArea").classList.remove("hidden");await loadMessages();await loadConversations();
+}
+async function loadConversations(){
+ if(!currentUser)return;
+ const {data:members,error}=await sb.from("conversation_members").select("conversation_id").eq("user_id",currentUser.id);
+ if(error){$("conversationList").textContent=error.message;return}
+ const ids=(members||[]).map(x=>x.conversation_id);
+ if(!ids.length){$("conversationList").innerHTML='<p class="muted">Henüz sohbet yok.</p>';return}
+ const {data:convs}=await sb.from("conversations").select("id,created_at").in("id",ids).order("created_at",{ascending:false});
+ $("conversationList").innerHTML=(convs||[]).map(c=>`<button class="navbtn" onclick="openConversation('${c.id}')">💬 Sohbet · ${new Date(c.created_at).toLocaleDateString("tr-TR")}</button>`).join("");
+}
+async function openConversation(id){currentConversation=id;$("chatArea").classList.remove("hidden");await loadMessages()}
+async function loadMessages(){
+ if(!currentConversation)return;
+ const {data,error}=await sb.from("messages").select("id,sender_id,body,created_at").eq("conversation_id",currentConversation).order("created_at");
+ if(error){$("chatMessages").textContent=error.message;return}
+ $("chatMessages").innerHTML=(data||[]).map(m=>`<div class="comment"><b>${m.sender_id===currentUser.id?"Sen":"Diğer kullanıcı"}</b><br>${esc(m.body)}<div class="post-meta">${new Date(m.created_at).toLocaleString("tr-TR")}</div></div>`).join("")||'<p class="muted">Henüz mesaj yok.</p>';
+}
+async function sendMessage(){
+ const body=$("messageText").value.trim();if(!body||!currentConversation)return;
+ const {error}=await sb.from("messages").insert({conversation_id:currentConversation,sender_id:currentUser.id,body});
+ if(error){toast(error.message);return}
+ $("messageText").value="";await loadMessages();
+}
+async function createAd(){
+ if(currentProfile?.role!=="admin"){toast("Yönetici yetkisi gerekli.");return}
+ const title=$("adTitle").value.trim();if(!title){toast("Reklam başlığı gerekli.");return}
+ const {error}=await sb.from("ads").insert({title,description:$("adDescription").value.trim(),image_url:$("adImage").value.trim()||null,target_url:$("adUrl").value.trim()||null,is_active:true});
+ if(error){toast(error.message);return}
+ $("adTitle").value="";$("adDescription").value="";$("adImage").value="";$("adUrl").value="";
+ await loadAdsAdmin();toast("Reklam yayınlandı.")
+}
+async function loadAdsAdmin(){
+ if(currentProfile?.role!=="admin")return;
+ const {data,error}=await sb.from("ads").select("*").order("created_at",{ascending:false});
+ if(error){$("adminAds").textContent=error.message;return}
+ $("adminAds").innerHTML=(data||[]).map(a=>`<div class="comment"><b>${esc(a.title)}</b> · ${a.is_active?"Yayında":"Pasif"}<br><button class="btn secondary" onclick="toggleAd('${a.id}',${!a.is_active})">${a.is_active?"Durdur":"Yayınla"}</button></div>`).join("");
+}
+async function toggleAd(id,state){
+ const {error}=await sb.from("ads").update({is_active:state}).eq("id",id);
+ if(error){toast(error.message);return}await loadAdsAdmin();
+}
+async function loadPublicAds(){
+ const {data}=await sb.from("ads").select("id,title,description,image_url,target_url").eq("is_active",true).limit(5);
+ if(!data?.length)return;
+ const html=data.map(a=>`<div class="ad"><div class="adlabel">REKLAM</div><b>${esc(a.title)}</b><p>${esc(a.description||"")}</p>${a.image_url?`<img src="${esc(a.image_url)}" alt="" style="max-width:100%;border-radius:9px">`:""}${a.target_url?`<p><a href="${esc(a.target_url)}" target="_blank" rel="noopener">İncele</a></p>`:""}</div>`).join("");
+ const feed=$("feed");feed.insertAdjacentHTML("beforeend",html);
+}
+async function init(){
+ renderCategories();
+ await refreshAuth();
+ await loadPosts();
+ await loadPublicAds();
+}
+sb.auth.onAuthStateChange(async()=>{await refreshAuth()});
+init();
+</script></body>
+      </html>
