@@ -210,9 +210,22 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:25px}
     <p class="muted">Reklam oluşturma ve yayına alma. Reklam verenlerden ödeme tahsilatı bu ilk sürümde otomatik yapılmaz.</p>
     <label>Reklam başlığı</label><input id="adTitle" placeholder="Reklam başlığı">
     <label>Açıklama</label><textarea id="adDescription" placeholder="Reklam açıklaması"></textarea>
-    <label>Görsel adresi (isteğe bağlı)</label><input id="adImage" placeholder="https://...">
-    <label>Yönlendirme adresi (isteğe bağlı)</label><input id="adUrl" placeholder="https://...">
-    <button class="btn" onclick="createAd()">Reklam oluştur ve yayınla</button>
+
+    <div class="file-box">
+     <b>📷 Reklam görseli ekle</b>
+     <p class="muted">Telefonundan bir fotoğraf seçebilirsin. En fazla 25 MB.</p>
+     <input id="adImageFile" type="file" accept="image/*">
+     <div id="adImagePreview" class="muted">Henüz fotoğraf seçilmedi.</div>
+    </div>
+
+    <label>Veya görsel URL adresi</label>
+    <input id="adImage" placeholder="https://ornek.com/gorsel.jpg">
+
+    <label>Yönlendirme adresi (isteğe bağlı)</label>
+    <input id="adUrl" placeholder="https://...">
+
+    <p class="muted">Fotoğrafı telefondan yükleyebilir veya görsel URL'si girebilirsin. Aynı reklamda ikisini birden kullanma.</p>
+    <button class="btn" id="createAdButton" onclick="createAd()">Reklam oluştur ve yayınla</button>
     <div id="adminAds"></div>
    </div>
   </section>
@@ -507,6 +520,46 @@ async function uploadPostMedia(files){
   urls.push(data.publicUrl);
  }
  return urls;
+}
+
+/* REKLAM GÖRSELİ TELEFONDAN SEÇİM */
+
+$("adImageFile").addEventListener("change",()=>{
+ const file=$("adImageFile").files?.[0];
+ if(!file){
+  $("adImagePreview").textContent="Henüz fotoğraf seçilmedi.";
+  return;
+ }
+ if(!file.type.startsWith("image/")){
+  $("adImageFile").value="";
+  $("adImagePreview").textContent="Lütfen resim dosyası seç.";
+  toast("Sadece fotoğraf yükleyebilirsin.");
+  return;
+ }
+ if(file.size>25*1024*1024){
+  $("adImageFile").value="";
+  $("adImagePreview").textContent="Dosya sınırı 25 MB.";
+  toast("Reklam fotoğrafı en fazla 25 MB olabilir.");
+  return;
+ }
+ $("adImagePreview").textContent="Seçilen fotoğraf: "+file.name;
+ $("adImage").value="";
+});
+
+async function uploadAdImage(file){
+ const cleanName=file.name.replace(/[^a-zA-Z0-9._-]/g,"_");
+ const path=currentUser.id+"/ads/"+crypto.randomUUID()+"-"+cleanName;
+
+ const {error}=await sb.storage.from(STORAGE_BUCKET).upload(path,file,{
+  cacheControl:"3600",
+  upsert:false,
+  contentType:file.type
+ });
+
+ if(error)throw new Error("Reklam fotoğrafı yüklenemedi: "+error.message);
+
+ const {data}=sb.storage.from(STORAGE_BUCKET).getPublicUrl(path);
+ return {url:data.publicUrl,path};
 }
 
 /* PAYLAŞIMLAR VE ARAYA REKLAM YERLEŞTİRME */
@@ -837,25 +890,87 @@ async function sendMessage(){
 
 async function createAd(){
  if(currentProfile?.role!=="admin"){toast("Yönetici yetkisi gerekli.");return}
+
  const title=$("adTitle").value.trim();
- if(!title){toast("Reklam başlığı gerekli.");return}
- const image=$("adImage").value.trim();
+ const description=$("adDescription").value.trim();
+ const imageInput=$("adImage").value.trim();
+ const imageFile=$("adImageFile").files?.[0];
  const target=$("adUrl").value.trim();
- if(image&&!safeUrl(image)){toast("Görsel adresi http veya https ile başlamalı.");return}
- if(target&&!safeUrl(target)){toast("Yönlendirme adresi http veya https ile başlamalı.");return}
- const {error}=await sb.from("ads").insert({
-  title,
-  description:$("adDescription").value.trim(),
-  image_url:image||null,
-  target_url:target||null,
-  is_active:true
- });
- if(error){toast(error.message);return}
- $("adTitle").value="";$("adDescription").value="";
- $("adImage").value="";$("adUrl").value="";
- await loadAdsAdmin();
- await loadPublicAds();
- toast("Reklam yayınlandı.");
+
+ if(!title){toast("Reklam başlığı gerekli.");return}
+
+ if(imageInput&&imageFile){
+  toast("Lütfen fotoğraf yükleme veya URL yöntemlerinden yalnızca birini kullan.");
+  return;
+ }
+
+ if(imageInput&&!safeUrl(imageInput)){
+  toast("Görsel adresi http veya https ile başlamalı.");
+  return;
+ }
+
+ if(target&&!safeUrl(target)){
+  toast("Yönlendirme adresi http veya https ile başlamalı.");
+  return;
+ }
+
+ if(imageFile){
+  if(!imageFile.type.startsWith("image/")){
+   toast("Sadece fotoğraf yükleyebilirsin.");
+   return;
+  }
+  if(imageFile.size>25*1024*1024){
+   toast("Fotoğraf en fazla 25 MB olabilir.");
+   return;
+  }
+ }
+
+ const button=$("createAdButton");
+ button.disabled=true;
+ button.textContent=imageFile?"Fotoğraf yükleniyor...":"Reklam yayınlanıyor...";
+
+ let uploadedPath=null;
+ let imageUrl=imageInput||null;
+
+ try{
+  if(imageFile){
+   const uploaded=await uploadAdImage(imageFile);
+   imageUrl=uploaded.url;
+   uploadedPath=uploaded.path;
+  }
+
+  const {error}=await sb.from("ads").insert({
+   title,
+   description,
+   image_url:imageUrl,
+   target_url:target||null,
+   is_active:true
+  });
+
+  if(error){
+   if(uploadedPath){
+    await sb.storage.from(STORAGE_BUCKET).remove([uploadedPath]);
+   }
+   throw new Error("Reklam kaydedilemedi: "+error.message);
+  }
+
+  $("adTitle").value="";
+  $("adDescription").value="";
+  $("adImage").value="";
+  $("adImageFile").value="";
+  $("adImagePreview").textContent="Henüz fotoğraf seçilmedi.";
+  $("adUrl").value="";
+
+  await loadAdsAdmin();
+  await loadPublicAds();
+  toast("Reklam başarıyla yayınlandı.");
+
+ }catch(error){
+  toast(error.message||"Reklam oluşturulurken hata oluştu.");
+ }finally{
+  button.disabled=false;
+  button.textContent="Reklam oluştur ve yayınla";
+ }
 }
 
 async function loadAdsAdmin(){
@@ -864,8 +979,9 @@ async function loadAdsAdmin(){
  if(error){$("adminAds").textContent=error.message;return}
  $("adminAds").innerHTML=(data||[]).map(a=>
   `<div class="comment">
-   <b>${esc(a.title)}</b> · ${a.is_active?"Yayında":"Pasif"}<br>
-   <button class="btn secondary" onclick="toggleAd('${a.id}',${!a.is_active})">${a.is_active?"Durdur":"Yayınla"}</button>
+   <b>${esc(a.title)}</b> · ${a.is_active?"Yayında":"Pasif"}
+   ${a.image_url?`<br><img src="${esc(safeUrl(a.image_url))}" alt="Reklam görseli" style="width:100%;max-width:180px;border-radius:8px;margin:8px 0">`:""}
+   <br><button class="btn secondary" onclick="toggleAd('${a.id}',${!a.is_active})">${a.is_active?"Durdur":"Yayınla"}</button>
   </div>`
  ).join("")||'<p class="muted">Henüz reklam eklenmemiş.</p>';
 }
