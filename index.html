@@ -851,7 +851,55 @@ async function addComment(id){
  toast("Yorum eklendi.");
 }
 
+
 async function followUser(id){
+ if(!currentUser){showPage("auth");return}
+
+ if(currentUser.id===id){
+  toast("Kendini takip edemezsin.");
+  return;
+ }
+
+ const {data:existing,error:checkError}=await sb.from("follows")
+  .select("follower_id")
+  .eq("follower_id",currentUser.id)
+  .eq("following_id",id)
+  .maybeSingle();
+
+ if(checkError){
+  toast(checkError.message);
+  return;
+ }
+
+ if(existing){
+  const {error}=await sb.from("follows")
+   .delete()
+   .eq("follower_id",currentUser.id)
+   .eq("following_id",id);
+
+  if(error){
+   toast(error.message);
+   return;
+  }
+
+  toast("Takipten çıktın.");
+ }else{
+  const {error}=await sb.from("follows").insert({
+   follower_id:currentUser.id,
+   following_id:id
+  });
+
+  if(error){
+   toast(error.message);
+   return;
+  }
+
+  toast("Kullanıcı takip edildi.");
+ }
+
+ await loadPosts();
+}
+
  if(!currentUser){showPage("auth");return}
 
  const {error}=await sb.from("follows").insert({
