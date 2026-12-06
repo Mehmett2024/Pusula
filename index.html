@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="tr">
 <head>
@@ -45,8 +46,13 @@ textarea{min-height:90px;resize:vertical}
 .comment{background:#f6f8fc;border-radius:9px;padding:9px;margin:7px 0;font-size:13px}
 .hidden{display:none!important}
 .center{text-align:center;padding:25px 10px}
-.ad{border:1px dashed #9bb7f6;background:#f7faff}
-.adlabel{font-size:10px;color:var(--blue);font-weight:800;letter-spacing:1px}
+.ad{border:1px solid #c9d9ff;background:linear-gradient(135deg,#f7faff,#edf3ff);overflow:hidden}
+.adlabel{display:inline-block;font-size:10px;color:var(--blue);font-weight:800;letter-spacing:1px;background:#e2ebff;padding:5px 9px;border-radius:20px;margin-bottom:9px}
+.ad-title{font-size:17px;font-weight:800;margin:4px 0 8px}
+.ad-description{font-size:14px;line-height:1.5;margin:8px 0}
+.ad-image{width:100%;max-height:300px;object-fit:cover;border-radius:10px;margin-top:8px}
+.ad-link{display:inline-block;margin-top:10px;background:var(--blue);color:white;text-decoration:none;padding:10px 15px;border-radius:9px;font-size:13px;font-weight:700}
+.ad-sponsor{font-size:11px;color:var(--muted);margin-top:10px}
 .media-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
 .media-grid img,.media-grid video{width:100%;max-height:380px;object-fit:contain;background:#111;border-radius:10px}
 .file-box{border:1px dashed #9bb7f6;background:#f7faff;padding:12px;border-radius:10px;margin:8px 0 14px}
@@ -221,12 +227,14 @@ const SUPABASE_URL="https://fmsncivkhxhaawpsrdrv.supabase.co";
 const SUPABASE_KEY="sb_publishable_sYNy-sOUsX2MYU2pP_xI-g_kwy6G-0B";
 const ADMIN_EMAIL="me.cantav@gmail.com";
 const STORAGE_BUCKET="post-media";
+const ADS_INTERVAL=4;
 
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 
 let currentUser=null;
 let currentProfile=null;
 let allPosts=[];
+let allAds=[];
 let activeCategory="Tümü";
 let signupMode=false;
 let currentConversation=null;
@@ -245,6 +253,13 @@ function esc(s){
  return String(s??"").replace(/[&<>"']/g,c=>({
   "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
  }[c]));
+}
+
+function safeUrl(value){
+ try{
+  const url=new URL(value);
+  return ["http:","https:"].includes(url.protocol)?url.href:"";
+ }catch{return ""}
 }
 
 function showPage(page){
@@ -291,7 +306,6 @@ async function authenticate(){
  const email=$("email").value.trim().toLowerCase();
  const password=$("password").value;
  if(!email||!password){toast("E-posta ve şifre gerekli.");return}
-
  if(signupMode){
   const name=$("displayName").value.trim();
   if(!name){toast("Adını yaz.");return}
@@ -316,21 +330,17 @@ async function refreshAuth(){
  const {data}=await sb.auth.getUser();
  currentUser=data.user||null;
  currentProfile=null;
-
  if(currentUser){
   const {data:p,error}=await sb.from("profiles").select("*").eq("id",currentUser.id).maybeSingle();
   if(error)console.error(error);
   currentProfile=p;
  }
-
  $("topAuth").innerHTML=currentUser
   ?`<span class="small">${esc(currentProfile?.display_name||currentUser.email)}</span>
     <button class="btn secondary" onclick="showPage('notifications')">🔔 <span id="topNotificationCount"></span></button>
     <button class="btn secondary" onclick="logout()">Çıkış</button>`
   :`<button class="btn" onclick="showPage('auth')">Giriş yap</button>`;
-
  $("adminNav").style.display=currentProfile?.role==="admin"?"block":"none";
-
  if(currentUser){
   await loadUnreadCount();
   subscribeNotifications();
@@ -499,9 +509,10 @@ async function uploadPostMedia(files){
  return urls;
 }
 
-/* PAYLAŞIMLAR */
+/* PAYLAŞIMLAR VE ARAYA REKLAM YERLEŞTİRME */
 
 async function loadPosts(){
+ $("feed").innerHTML='<div class="center muted">Paylaşımlar yükleniyor...</div>';
  const {data,error}=await sb.from("posts")
   .select("id,user_id,title,category,body,city,created_at,media_urls")
   .order("created_at",{ascending:false}).limit(100);
@@ -513,17 +524,39 @@ async function loadPosts(){
  renderPosts();
 }
 
-function renderPosts(){
- const q=$("search").value.trim().toLocaleLowerCase("tr");
- const filtered=allPosts.filter(p=>
-  (activeCategory==="Tümü"||p.category===activeCategory)&&
-  (!q||(p.title+" "+p.body+" "+(p.city||"")).toLocaleLowerCase("tr").includes(q))
- );
- if(!filtered.length){
-  $("feed").innerHTML='<div class="panel center"><h3>Henüz paylaşım yok. İlk paylaşımı sen yap!</h3><p class="muted">PUSULA’da ilk fırsatı sen keşfet.</p></div>';
+async function loadPublicAds(){
+ const {data,error}=await sb.from("ads")
+  .select("id,title,description,image_url,target_url")
+  .eq("is_active",true)
+  .order("created_at",{ascending:false})
+  .limit(20);
+ if(error){
+  console.error("Reklamlar yüklenemedi:",error.message);
+  allAds=[];
+  renderPosts();
   return;
  }
- $("feed").innerHTML=filtered.map(p=>`
+ allAds=data||[];
+ renderPosts();
+}
+
+function renderAd(ad){
+ const imageUrl=ad.image_url?safeUrl(ad.image_url):"";
+ const targetUrl=ad.target_url?safeUrl(ad.target_url):"";
+ return `
+  <article class="ad">
+   <div class="adlabel">REKLAM</div>
+   <div class="ad-title">${esc(ad.title)}</div>
+   ${ad.description?`<div class="ad-description">${esc(ad.description)}</div>`:""}
+   ${imageUrl?`<img class="ad-image" src="${esc(imageUrl)}" alt="${esc(ad.title)}" loading="lazy">`:""}
+   ${targetUrl?`<a class="ad-link" href="${esc(targetUrl)}" target="_blank" rel="noopener noreferrer">İncele →</a>`:""}
+   <div class="ad-sponsor">PUSULA reklam alanı</div>
+  </article>
+ `;
+}
+
+function renderPost(p){
+ return `
   <article class="post" id="post-${p.id}">
    <div class="post-meta">${esc(p.category)} · ${esc(p.city||"Konum belirtilmedi")} · ${new Date(p.created_at).toLocaleString("tr-TR")}</div>
    <div class="post-title">${esc(p.title)}</div>
@@ -541,7 +574,30 @@ function renderPosts(){
     ${currentUser?`<input id="commentInput-${p.id}" placeholder="Yorum yaz..."><button class="btn secondary" onclick="addComment('${p.id}')">Yorum gönder</button>`:'<p class="muted">Yorum yapmak için giriş yap.</p>'}
    </div>
   </article>
- `).join("");
+ `;
+}
+
+function renderPosts(){
+ const q=$("search").value.trim().toLocaleLowerCase("tr");
+ const filtered=allPosts.filter(p=>
+  (activeCategory==="Tümü"||p.category===activeCategory)&&
+  (!q||(p.title+" "+p.body+" "+(p.city||"")).toLocaleLowerCase("tr").includes(q))
+ );
+
+ if(!filtered.length){
+  $("feed").innerHTML='<div class="panel center"><h3>Henüz paylaşım yok.</h3><p class="muted">PUSULA’da ilk fırsatı sen keşfet.</p></div>';
+  return;
+ }
+
+ let html="";
+ filtered.forEach((post,index)=>{
+  html+=renderPost(post);
+  if((index+1)%ADS_INTERVAL===0&&allAds.length){
+   const adIndex=Math.floor(index/ADS_INTERVAL)%allAds.length;
+   html+=renderAd(allAds[adIndex]);
+  }
+ });
+ $("feed").innerHTML=html;
  loadPostAuthors(filtered);
 }
 
@@ -660,15 +716,12 @@ async function addComment(id){
 async function followUser(id){
  if(!currentUser){showPage("auth");return}
  if(currentUser.id===id){toast("Kendini takip edemezsin.");return}
-
  const {data:existing,error:checkError}=await sb.from("follows")
   .select("follower_id")
   .eq("follower_id",currentUser.id)
   .eq("following_id",id)
   .maybeSingle();
-
  if(checkError){toast(checkError.message);return}
-
  if(existing){
   const {error}=await sb.from("follows")
    .delete()
@@ -754,7 +807,9 @@ async function loadConversations(){
 }
 
 async function openConversation(id){
- currentConversation=id;$("chatArea").classList.remove("hidden");await loadMessages();
+ currentConversation=id;
+ $("chatArea").classList.remove("hidden");
+ await loadMessages();
 }
 
 async function loadMessages(){
@@ -784,15 +839,23 @@ async function createAd(){
  if(currentProfile?.role!=="admin"){toast("Yönetici yetkisi gerekli.");return}
  const title=$("adTitle").value.trim();
  if(!title){toast("Reklam başlığı gerekli.");return}
+ const image=$("adImage").value.trim();
+ const target=$("adUrl").value.trim();
+ if(image&&!safeUrl(image)){toast("Görsel adresi http veya https ile başlamalı.");return}
+ if(target&&!safeUrl(target)){toast("Yönlendirme adresi http veya https ile başlamalı.");return}
  const {error}=await sb.from("ads").insert({
-  title,description:$("adDescription").value.trim(),
-  image_url:$("adImage").value.trim()||null,
-  target_url:$("adUrl").value.trim()||null,is_active:true
+  title,
+  description:$("adDescription").value.trim(),
+  image_url:image||null,
+  target_url:target||null,
+  is_active:true
  });
  if(error){toast(error.message);return}
  $("adTitle").value="";$("adDescription").value="";
  $("adImage").value="";$("adUrl").value="";
- await loadAdsAdmin();toast("Reklam yayınlandı.");
+ await loadAdsAdmin();
+ await loadPublicAds();
+ toast("Reklam yayınlandı.");
 }
 
 async function loadAdsAdmin(){
@@ -804,30 +867,15 @@ async function loadAdsAdmin(){
    <b>${esc(a.title)}</b> · ${a.is_active?"Yayında":"Pasif"}<br>
    <button class="btn secondary" onclick="toggleAd('${a.id}',${!a.is_active})">${a.is_active?"Durdur":"Yayınla"}</button>
   </div>`
- ).join("");
+ ).join("")||'<p class="muted">Henüz reklam eklenmemiş.</p>';
 }
 
 async function toggleAd(id,state){
  const {error}=await sb.from("ads").update({is_active:state}).eq("id",id);
  if(error){toast(error.message);return}
  await loadAdsAdmin();
-}
-
-async function loadPublicAds(){
- const {data,error}=await sb.from("ads").select("id,title,description,image_url,target_url")
-  .eq("is_active",true).limit(5);
- if(error){console.error("Reklamlar yüklenemedi:",error.message);return}
- if(!data?.length)return;
- const html=data.map(a=>`
-  <div class="ad">
-   <div class="adlabel">REKLAM</div>
-   <b>${esc(a.title)}</b>
-   <p>${esc(a.description||"")}</p>
-   ${a.image_url?`<img src="${esc(a.image_url)}" alt="" style="max-width:100%;border-radius:9px">`:""}
-   ${a.target_url?`<p><a href="${esc(a.target_url)}" target="_blank" rel="noopener">İncele</a></p>`:""}
-  </div>
- `).join("");
- $("feed").insertAdjacentHTML("beforeend",html);
+ await loadPublicAds();
+ toast(state?"Reklam yayına alındı.":"Reklam durduruldu.");
 }
 
 /* UYGULAMA BAŞLANGICI */
@@ -835,8 +883,7 @@ async function loadPublicAds(){
 async function init(){
  renderCategories();
  await refreshAuth();
- await loadPosts();
- await loadPublicAds();
+ await Promise.all([loadPosts(),loadPublicAds()]);
 }
 
 sb.auth.onAuthStateChange(async(event)=>{
